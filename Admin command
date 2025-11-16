@@ -1,0 +1,80 @@
+-- ServerScriptService/BrainrotManager.lua
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+local TweenService = game:GetService("TweenService")
+
+-- Dynamic fetch of brainrots from ReplicatedStorage (adjust folder name)
+local BrainrotFolder = ReplicatedStorage:WaitForChild("Brainrots") -- contains all brainrot models
+
+-- Dynamic fetch of events from ReplicatedStorage
+local EventFolder = ReplicatedStorage:WaitForChild("BrainrotEvents") -- contains event names or modules
+
+-- Spawn a brainrot for a player
+local function spawnBrainrot(player, brainrotName)
+    local brainrotTemplate = BrainrotFolder:FindFirstChild(brainrotName)
+    if not brainrotTemplate then
+        warn("Brainrot not found: "..brainrotName)
+        return
+    end
+
+    local brainrot = brainrotTemplate:Clone()
+    brainrot.Anchored = false
+    brainrot.CanCollide = true
+    brainrot.Size = Vector3.new(2,3,2)
+    brainrot.BrickColor = BrickColor.new("Bright blue")
+    brainrot.Material = Enum.Material.Neon
+    brainrot.Position = Vector3.new(0,5,0) -- Conveyor spawn point
+
+    brainrot.Parent = workspace
+
+    -- Tween to player base (replace with your real base position)
+    local basePos = player:FindFirstChild("BasePosition") and player.BasePosition.Value or Vector3.new(0,5,50)
+    local tween = TweenService:Create(brainrot, TweenInfo.new(5), {Position = basePos})
+    tween:Play()
+end
+
+-- Execute a brainrot event
+local function executeEvent(eventName)
+    local eventObj = EventFolder:FindFirstChild(eventName)
+    if eventObj then
+        print("Executing event: "..eventName)
+        if eventObj:IsA("RemoteEvent") then
+            eventObj:FireAllClients()
+        elseif eventObj:IsA("ModuleScript") then
+            local success, err = pcall(function()
+                local mod = require(eventObj)
+                if type(mod) == "function" then mod() end
+            end)
+            if not success then warn(err) end
+        end
+    else
+        warn("Event not found: "..eventName)
+    end
+end
+
+-- RemoteEvent for spawning brainrots
+local BrainrotRemote = Instance.new("RemoteEvent")
+BrainrotRemote.Name = "BrainrotSpawnEvent"
+BrainrotRemote.Parent = ReplicatedStorage
+
+BrainrotRemote.OnServerEvent:Connect(function(player, brainrotName)
+    spawnBrainrot(player, brainrotName)
+end)
+
+-- RemoteEvent for executing events
+local EventRemote = Instance.new("RemoteEvent")
+EventRemote.Name = "ExecuteBrainrotEvent"
+EventRemote.Parent = ReplicatedStorage
+
+EventRemote.OnServerEvent:Connect(function(player, eventName)
+    if eventName == "ALL" then
+        for _, ev in ipairs(EventFolder:GetChildren()) do
+            executeEvent(ev.Name)
+        end
+    else
+        executeEvent(eventName)
+    end
+end)
+
+print("Brainrot Manager loaded: dynamic fetch enabled.")
